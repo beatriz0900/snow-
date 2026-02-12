@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Home — swon</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>swon</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+
+      <section class="content">
+        <h2>Home</h2>
+        <p>Resumo rápido:</p>
+        <div class="tiles">
+          <div class="tile">
+            <h4>Entradas</h4>
+            <div id="income" class="value">R$ 0.00</div>
+          </div>
+          <div class="tile">
+            <h4>Saldo atual</h4>
+            <div id="balance" class="value">R$ 0.00</div>
+          </div>
+        </div>
+
+        <h3>Distribuição por categoria (mês atual)</h3>
+        <canvas id="catsChartHome" style="height:260px"></canvas>
+
+        <h3>Gastos recentes</h3>
+        <div id="recent-home">Nenhuma transação recente</div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+      async function initHome(){
+        try{
+          const s = await fetch('/summary').then(r=>r.json())
+          document.getElementById('income').textContent = `R$ ${Number(s.income||0).toFixed(2)}`
+          document.getElementById('balance').textContent = `R$ ${Number(s.balance||0).toFixed(2)}`
+          const labels = (s.top_categories||[]).map(x=>x.category)
+          const data = (s.top_categories||[]).map(x=>Number(x.amount||0))
+          const ctx = document.getElementById('catsChartHome')
+          new Chart(ctx, {type:'pie', data:{labels, datasets:[{data, backgroundColor:['#ff9fcb','#7ec8ff','#ffd37e','#a3f3b2','#c6b7ff']} ]}, options:{maintainAspectRatio:false}})
+          const recent = s.recent || []
+          const wrap = document.getElementById('recent-home')
+          if(!recent.length) wrap.innerHTML = '<div class="placeholder">Nenhuma transação recente</div>'
+          else wrap.innerHTML = '<ul>' + recent.map(r=>`<li>${r.date} • ${r.description || ''} • R$ ${Number(r.amount||0).toFixed(2)} • ${r.category||''}</li>`).join('') + '</ul>'
+        }catch(e){ console.error(e) }
+      }
+      initHome()
+    </script>
+  </body>
+  </html>

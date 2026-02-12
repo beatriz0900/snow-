@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>swon — Analisador de Gastos</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Analisador de Gastos</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <section class="content">
+        <div class="top-controls">
+          <form id="addForm">
+            <label>Adicionar gasto</label>
+            <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem">
+              <input id="amount" type="number" step="0.01" placeholder="Valor" required />
+              <select id="category" required>
+                <option value="" disabled selected>Categoria...</option>
+                <option value="Lazer">Lazer</option>
+                <option value="Alimentação">Alimentação</option>
+                <option value="Educação">Educação</option>
+                <option value="Pet">Pet</option>
+                <option value="Saúde">Saúde</option>
+              </select>
+              <input id="descricao" type="text" placeholder="Descrição" style="flex:1" />
+              <button type="submit" class="button">Adicionar</button>
+            </div>
+          </form>
+        </div>
+
+        <div style="margin-top:1rem">
+          <h3>Transações</h3>
+          <div id="tableWrap">
+            <table id="txTable">
+              <thead>
+                <tr><th>ID</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Ações</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <aside class="dashboard">
+        <h2>Home</h2>
+        <div style="display:flex;gap:0.75rem;margin-top:0.5rem">
+          <div class="tile" style="flex:1;padding:0.75rem">
+            <h4 style="margin:0">Entradas</h4>
+            <div id="income" class="value">R$ 0.00</div>
+          </div>
+          <div class="tile" style="flex:1;padding:0.75rem">
+            <h4 style="margin:0">Saldo atual</h4>
+            <div id="balance" class="value">R$ 0.00</div>
+          </div>
+        </div>
+        <div style="height:12px"></div>
+        <h4 style="margin-top:0.2rem">Distribuição por categoria (mês atual)</h4>
+        <canvas id="catsChart" style="max-width:100%;height:220px;margin-top:0.6rem"></canvas>
+        <h4 style="margin-top:0.8rem">Gastos recentes</h4>
+        <div id="recent-list" style="margin-top:0.4rem">
+          <div class="placeholder">Nenhuma transação recente</div>
+        </div>
+      </aside>
+
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+    </main>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+      // notification helper
+      function showNotification(type, message){
+        let n = document.getElementById('global-notif')
+        if(!n){
+          n = document.createElement('div')
+          n.id = 'global-notif'
+          n.className = 'notif hide'
+          n.innerHTML = `<span class="emoji">🐱</span><div class="msg"></div>`
+          document.body.appendChild(n)
+        }
+        const emojiEl = n.querySelector('.emoji')
+        const msgEl = n.querySelector('.msg')
+        if(type === 'success'){
+          n.className = 'notif success'
+          emojiEl.textContent = '😺'
+        }else{
+          n.className = 'notif error'
+          emojiEl.textContent = '😿'
+        }
+        msgEl.textContent = ' ' + message
+        n.style.display = 'flex'
+        // auto-hide after 3s
+        clearTimeout(n._hide)
+        n._hide = setTimeout(()=>{ n.style.display='none' }, 3000)
+      }
+
+      async function loadTransactions(){
+        const res = await fetch('/transactions')
+        const data = await res.json()
+        renderTable(data)
+        renderSummary(data)
+        // update top summary numbers + recent + top categories
+        try{
+          const s = await fetch('/summary').then(r=>r.json())
+          document.getElementById('income').textContent = `R$ ${Number(s.income||0).toFixed(2)}`
+          document.getElementById('balance').textContent = `R$ ${Number(s.balance||0).toFixed(2)}`
+          renderRecent(s.recent || [])
+          renderTopCategories(s.top_categories || [])
+        }catch(e){/* ignore */}
+      }
+
+      function renderRecent(list){
+        const wrap = document.getElementById('recent-list')
+        if(!list || list.length===0){
+          wrap.innerHTML = '<div class="placeholder">Nenhuma transação recente</div>'
+          return
+        }
+        const html = ['<ul style="list-style:none;padding:0;margin:0">']
+        list.forEach(r => {
+          html.push(`<li style="padding:0.45rem 0;border-bottom:1px solid #f1f7fb"><div style="display:flex;justify-content:space-between"><div style="font-weight:700">${(r.description||'')}</div><div style="color:#0f1720">R$ ${Number(r.amount||0).toFixed(2)}</div></div><div style="font-size:0.85rem;color:#6b7785">${r.date || ''} • ${r.category||''}</div></li>`)
+        })
+        html.push('</ul>')
+        wrap.innerHTML = html.join('')
+      }
+
+      function renderTopCategories(list){
+        // update only the chart for top categories (no DOM element)
+        if(!list || list.length===0){
+          updateChart([])
+          return
+        }
+        updateChart(list)
+      }
+
+      // chart rendering (right dashboard canvas) - render a PIE chart for Home
+      let catsChart = null
+      function updateChart(data){
+        const ctx = document.getElementById('catsChart')
+        const labels = (data||[]).map(d => d.category)
+        const values = (data||[]).map(d => Number(d.amount||0))
+        const colors = ['#ff9fcb','#7ec8ff','#ffd37e','#a3f3b2','#c6b7ff','#ffb7a8']
+        if(catsChart){
+          catsChart.data.labels = labels
+          catsChart.data.datasets[0].data = values
+          catsChart.data.datasets[0].backgroundColor = colors.slice(0, labels.length)
+          catsChart.update()
+          return
+        }
+        catsChart = new Chart(ctx, {
+          type: 'pie',
+          data: {
+            labels: labels,
+            datasets: [{ data: values, backgroundColor: colors.slice(0, labels.length) }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { color: '#0f1720' } } }
+          }
+        })
+      }
+
+      function renderTable(rows){
+        const tbody = document.querySelector('#txTable tbody')
+        tbody.innerHTML = ''
+        rows.forEach(r => {
+          const tr = document.createElement('tr')
+          tr.innerHTML = `
+            <td>${r.id || ''}</td>
+            <td>R$ ${Number(r.amount||0).toFixed(2)}</td>
+            <td>${r.category || ''}</td>
+            <td>${(r.description||'').replace(/"/g,'&quot;')}</td>
+            <td>
+              <button class="delete">Excluir</button>
+            </td>
+          `
+          // delete action (keep delete available)
+          tr.querySelector('.delete').addEventListener('click', async () => {
+            if(!confirm('Deletar esta transação?')) return
+            const id = r.id
+            const res = await fetch(`/transactions/${id}`, {method:'DELETE'})
+            if(res.ok){
+              // show sad cat when deleting
+              showNotification('error','Deletado!')
+              await loadTransactions()
+            }else{
+              showNotification('error','Erro ao deletar')
+            }
+          })
+          tbody.appendChild(tr)
+        })
+      }
+
+      function renderSummary(rows){
+        // keep the summary area minimal (tiles already show totals). Do not render total/by-category here.
+        const summary = document.getElementById('summary')
+        summary.innerHTML = ''
+      }
+
+      // add form
+      document.getElementById('addForm').addEventListener('submit', async (e)=>{
+        e.preventDefault()
+            const payload = {
+              amount: Number(document.getElementById('amount').value),
+              category: document.getElementById('category').value,
+              descricao: document.getElementById('descricao').value
+            }
+        
+        // client-side validation: ensure category is one of allowed values
+        const allowed = ['Lazer','Alimentação','Educação','Pet','Saúde']
+        if(!payload.category || !allowed.includes(payload.category)){
+          showNotification('error','Selecione uma categoria válida')
+          return
+        }
+        const res = await fetch('/transactions', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)})
+        if(res.ok){
+          showNotification('success','Adicionado com sucesso!')
+          // clear
+          document.getElementById('amount').value = ''
+          document.getElementById('category').value = ''
+          await loadTransactions()
+        }else{
+          const err = await res.json().catch(()=>null)
+          showNotification('error','Erro: ' + (err && err.error ? err.error : 'failed'))
+        }
+      })
+
+      // nav clicks (placeholder navigation)
+      document.querySelectorAll('.side-menu a').forEach(a=>a.addEventListener('click', (e)=>{e.preventDefault(); onNavClick(a.dataset.page)}))
+
+      function onNavClick(page){
+        if(page === 'months') return showMonthsView()
+        alert('Navegar para: ' + page)
+      }
+
+      async function showMonthsView(){
+        // replace main content with months selector and chart for chosen month
+        const main = document.querySelector('main')
+        const html = `
+          <section class="content">
+            <h3>Visualizar meses anteriores</h3>
+            <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem">
+              <select id="monthSelect"></select>
+              <button id="loadMonth" class="button">Carregar</button>
+              <button id="backBtn" class="button" style="background:#f3f4f6;color:#0f1720">Voltar</button>
+            </div>
+            <div style="margin-top:1rem">
+              <canvas id="monthChart" style="height:300px"></canvas>
+            </div>
+            <div style="margin-top:1rem">
+              <h4>Transações do mês</h4>
+              <div id="monthTx"></div>
+            </div>
+          </section>`
+        // keep the aside as is (dashboard)
+        const aside = document.querySelector('.dashboard')
+        const side = document.querySelector('.side-menu')
+        main.innerHTML = html
+        main.appendChild(aside)
+        main.appendChild(side)
+
+        // load months
+        const months = await fetch('/months').then(r=>r.json()).catch(()=>[])
+        const sel = document.getElementById('monthSelect')
+        sel.innerHTML = months.map(m=>`<option value="${m}">${m}</option>`).join('')
+        if(months.length) sel.value = months[0]
+
+        document.getElementById('backBtn').addEventListener('click', ()=> location.reload())
+        document.getElementById('loadMonth').addEventListener('click', async ()=>{
+          const m = sel.value
+          if(!m) return
+          const s = await fetch(`/summary?month=${m}`).then(r=>r.json())
+          // render chart
+          const labels = (s.top_categories||[]).map(x=>x.category)
+          const data = (s.top_categories||[]).map(x=>Number(x.amount||0))
+          const ctx = document.getElementById('monthChart')
+          new Chart(ctx, {type:'bar', data:{labels, datasets:[{data, backgroundColor:'#ff9fcb'}]}, options:{maintainAspectRatio:false}})
+          // transactions
+          const txWrap = document.getElementById('monthTx')
+          if(!s.recent || s.recent.length===0) txWrap.innerHTML = '<div class="placeholder">Sem transações neste mês</div>'
+          else txWrap.innerHTML = '<ul>' + s.recent.map(r=>`<li>${r.date} • ${r.description||''} • R$ ${Number(r.amount||0).toFixed(2)} • ${r.category||''}</li>`).join('') + '</ul>'
+        })
+      }
+
+      // initial load: if DB empty, import sample.csv once then load transactions
+      async function init(){
+        const res = await fetch('/transactions')
+        const data = await res.json()
+        if(!data || data.length === 0){
+          // import sample into DB
+          try{
+            const r = await fetch('/load_sample', {method:'POST'})
+            if(r.ok) showNotification('success','Demo carregado com sucesso!')
+          }catch(e){
+            showNotification('error','Não foi possível carregar demo')
+          }
+        }
+        await loadTransactions()
+      }
+
+      init()
+    </script>
+
+    <footer>
+      <small>Desenvolvido como POC — arquivos em <code>interfaces/</code></small>
+    </footer>
+  </body>
+</html>

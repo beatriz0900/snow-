@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Meses — swon</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Meses</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+
+      <section class="content">
+        <h2>Meses</h2>
+        <p>Selecione um mês para visualizar os gastos.</p>
+        <div style="margin-top:1rem">
+          <select id="monthSelect"></select>
+          <button id="loadMonth" class="button">Carregar</button>
+        </div>
+        <div id="monthView" style="margin-top:1rem"></div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+      async function initMonths(){
+        const months = await fetch('/months').then(r=>r.json())
+        const sel = document.getElementById('monthSelect')
+        sel.innerHTML = months.map(m=>`<option value="${m}">${m}</option>`).join('')
+        document.getElementById('loadMonth').addEventListener('click', async ()=>{
+          const m = sel.value
+          if(!m) return
+          const s = await fetch(`/summary?month=${m}`).then(r=>r.json())
+          const wrap = document.getElementById('monthView')
+          wrap.innerHTML = `<h3>Top categorias</h3><canvas id='mChart' style='height:200px'></canvas>`
+          const labels = (s.top_categories||[]).map(x=>x.category)
+          const data = (s.top_categories||[]).map(x=>Number(x.amount||0))
+          const ctx = document.getElementById('mChart')
+          new Chart(ctx, {type:'bar', data:{labels, datasets:[{data, backgroundColor:'#ff9fcb'}]}, options:{maintainAspectRatio:false}})
+        })
+      }
+      initMonths()
+    </script>
+  </body>
+  </html>

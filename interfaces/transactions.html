@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Transações — swon</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Transações</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+
+      <section class="content">
+        <h2>Transações</h2>
+        <div style="margin-top:1rem">
+          <table id="txTable" class="full">
+            <thead><tr><th>ID</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Ações</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      async function loadTx(){
+        const res = await fetch('/transactions')
+        const data = await res.json()
+        const tbody = document.querySelector('#txTable tbody')
+        tbody.innerHTML = ''
+        data.forEach(r=>{
+          const tr = document.createElement('tr')
+          tr.innerHTML = `<td>${r.id||''}</td><td>${r.date||''}</td><td>R$ ${Number(r.amount||0).toFixed(2)}</td><td>${r.category||''}</td><td>${r.description||''}</td><td><button class='del'>Excluir</button></td>`
+          tr.querySelector('.del').addEventListener('click', async ()=>{
+            if(!confirm('Deletar?')) return
+            const rr = await fetch(`/transactions/${r.id}`, {method:'DELETE'})
+            if(rr.ok) loadTx()
+            else alert('Erro')
+          })
+          tbody.appendChild(tr)
+        })
+      }
+      loadTx()
+    </script>
+  </body>
+  </html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Alertas — swon</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Alertas</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+
+      <section class="content">
+        <h2>Alertas</h2>
+        <p>Configure limites mensais e regras de alerta aqui.</p>
+        <form id="alertForm" style="margin-top:1rem">
+          <label>Limite mensal (R$)</label>
+          <input type="number" id="limit" step="0.01" />
+          <button type="submit" class="button">Salvar</button>
+        </form>
+        <div id="alertsList" style="margin-top:1rem">Nenhum alerta configurado.</div>
+      </section>
+    </main>
+
+    <script>
+      // placeholder: this page doesn't persist alerts yet
+      document.getElementById('alertForm').addEventListener('submit', (e)=>{e.preventDefault(); alert('Salvar alerta (não implementado)')})
+    </script>
+  </body>
+  </html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Configurações — swon</title>
+    <link rel="stylesheet" href="/interfaces/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Configurações</h1>
+      <div class="brand">swon</div>
+    </header>
+
+    <main>
+      <nav class="side-menu">
+        <ul>
+          <li><a href="/interfaces/home.html">Home</a></li>
+          <li><a href="/interfaces/transactions.html">Transações</a></li>
+          <li><a href="/interfaces/alerts.html">Alertas</a></li>
+          <li><a href="/interfaces/settings.html">Configurações</a></li>
+          <li><a href="/interfaces/months.html">Meses</a></li>
+        </ul>
+      </nav>
+
+      <section class="content">
+        <h2>Configurações</h2>
+        <p>Preferências da aplicação e informações da conta (POC).</p>
+        <div style="margin-top:1rem">
+          <button id="exportBtn" class="button">Exportar Excel</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      document.getElementById('exportBtn').addEventListener('click', ()=>{ window.location = '/export_excel' })
+    </script>
+  </body>
+  </html>
